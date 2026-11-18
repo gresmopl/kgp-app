@@ -53,10 +53,12 @@ DOCS.md             - dokumentacja projektowa analityczna (architektura, przeply
 - Przy każdej zmianie aktualizuj IDEAS.md — oznacz zrobione [x], dodaj nowe pomysły, aktualizuj datę na dole
 - Przy większych zmianach aktualizuj DOCS.md — nowe przepływy, decyzje, ograniczenia
 
-## Klucze API (publiczne, domain-restricted)
-- Klucze API są w `js/data.js` — to normalne dla frontendu (publishable keys)
-- Supabase anon key + Mapy.com key + Gemini key — wszystkie publiczne z natury
-- Zabezpieczenie: domain restriction na Mapy.com, RLS na Supabase
+## Klucze API: publiczne vs sekretne
+- Publiczne z założenia (mogą być w `js/data.js`): Supabase anon key (chroni go RLS) i Mapy.com key (ograniczenie do domeny).
+- Sekret: klucz Gemini (rozliczeniowy, kto go ma, ten płaci). Nigdy w kodzie frontendu, w repo ani w tabeli czytanej przez przeglądarkę.
+- Stan na 2026-11-18 (błąd do naprawy): `js/ai.js` pobiera klucz Gemini z `app_config` (RLS `USING (true)`) i wysyła zapytania z przeglądarki. Docelowo: Supabase Edge Function z kluczem w sekretach, tylko dla zalogowanych; potem usunąć `gemini_api_key` z `app_config` i wymienić klucz.
+- Zabezpieczenia po stronie Google (18.11): klucz ograniczony do Gemini API, limit wydatków projektu 10 zł/mies., konto na przedpłacie.
+- Każdy nowy klucz: najpierw ustal, czy jest sekretem. W razie wątpliwości traktuj jak sekret.
 
 ## Baza danych (Supabase)
 - `profiles` — użytkownicy z sync_code (np. "turbacz4821")
