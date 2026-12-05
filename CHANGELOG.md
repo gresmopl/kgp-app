@@ -4,6 +4,15 @@ Wszystkie istotne zmiany w projekcie. Format oparty na [Keep a Changelog](https:
 
 ---
 
+## [Bezpieczeństwo] - 2026-12-05
+
+### Zmienione
+- Wywołania AI idą przez Supabase Edge Function `ai` (klucz Gemini tylko w sekretach serwera, limity, kontrola origin)
+- Panel admina: logowanie i operacje przez Edge Function `admin` (PIN sprawdzany na serwerze, limit prób, token sesji)
+- Migracje SQL w `supabase/migrations/` (limity, blokada odczytu `app_config`)
+
+---
+
 ## [1.5.0] - 2026-04-21/22 (dev)
 
 ### Dodane

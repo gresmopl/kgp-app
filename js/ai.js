@@ -2,28 +2,17 @@
 // AI MODULE - Gemini API wrapper z autoryzacją i trackingiem
 // ============================================================
 
-let _aiKey = ''; // klucz Gemini pobierany z Supabase (nie w kodzie!)
-
-// Pobierz klucz AI z Supabase (wywoływane przy logowaniu/init)
+// Klucz Gemini NIE jest w przeglądarce. Wywołania idą przez Supabase Edge Function "ai",
+// która trzyma klucz w sekretach serwera (supabase secrets).
 let _aiReady = false;
 
-async function initAI() {
-  if (!getProfileId()) { _aiKey = ''; _aiReady = false; return; }
-  try {
-    const { data, error } = await sb.from('app_config')
-      .select('value').eq('key', 'gemini_api_key').single();
-    if (!error && data) {
-      _aiKey = data.value;
-      _aiReady = true;
-      updateAIBadge();
-    }
-  } catch(e) {
-    console.error('initAI: nie udało się pobrać klucza AI', e);
-  }
+function initAI() {
+  _aiReady = !!getProfileId();
+  if (_aiReady) updateAIBadge();
 }
 
 function isAIAvailable() {
-  return !!getProfileId() && !!_aiKey;
+  return !!getProfileId();
 }
 
 // Centralna funkcja do wywołań Gemini API
@@ -34,11 +23,6 @@ async function callGeminiAI(prompt, options = {}) {
     showToast('🔒 Zaloguj się kodem dostępu aby korzystać z AI');
     return null;
   }
-  if (!_aiKey) {
-    showToast('⚠️ AI niedostępne - brak klucza systemowego');
-    return null;
-  }
-
   const model = options.model || 'gemini-2.5-flash-lite';
   const maxTokens = options.maxTokens || 1024;
   const temperature = options.temperature || 0.3;
@@ -46,18 +30,14 @@ async function callGeminiAI(prompt, options = {}) {
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + _aiKey;
-      const res = await fetch(url, {
+      const res = await fetch(SUPABASE_URL + '/functions/v1/ai', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            maxOutputTokens: maxTokens,
-            temperature: temperature,
-            thinkingConfig: { thinkingBudget: 0 }
-          }
-        })
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': SUPABASE_KEY,
+          'x-profile-id': getProfileId()
+        },
+        body: JSON.stringify({ prompt, model, maxTokens, temperature })
       });
 
       if (res.status === 429) {

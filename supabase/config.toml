@@ -1,0 +1,7 @@
+# Klucz publiczny Supabase (sb_publishable_...) nie jest JWT, dlatego weryfikacja JWT jest wyłączona.
+# Ochrona jest w samych funkcjach: origin, profil, limity, podpisany token admina.
+[functions.ai]
+verify_jwt = false
+
+[functions.admin]
+verify_jwt = false

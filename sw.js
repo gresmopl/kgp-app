@@ -1,4 +1,4 @@
-const CACHE_VERSION = '1.5.260430.2117';
+const CACHE_VERSION = '1.5.261205.2318';
 const CACHE_NAME = 'kgp-' + CACHE_VERSION;
 const STATIC_ASSETS = [
   './',

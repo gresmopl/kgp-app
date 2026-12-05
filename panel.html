@@ -109,7 +109,7 @@ tr:hover td { background: var(--card2); }
     <h1>Panel administracyjny</h1>
     <p>Korona Gór Polski</p>
     <div id="pin-dots" style="display:flex;gap:12px;justify-content:center;margin-bottom:20px">
-      <div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div>
+      <div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div>
     </div>
     <div id="pin-pad">
       <button onclick="pinKey('1')">1</button><button onclick="pinKey('2')">2</button><button onclick="pinKey('3')">3</button>
@@ -279,8 +279,22 @@ tr:hover td { background: var(--card2); }
 <script>
 // ── Config ──
 // SUPABASE_URL i SUPABASE_KEY załadowane z data.js
-const ADMIN_HASH = 'ea3a03b4971eeb62730e1de238225cc4e6145f0eb50ad28b1379f2a2ee71e16e'; // sha256 PIN - zmień na swój
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// Wszystkie operacje admina idą przez Edge Function "admin" (PIN i token sprawdza serwer).
+const PIN_LEN = 10;
+let _adminToken = sessionStorage.getItem('kgp_admin_token') || '';
+
+async function adminCall(op, args = {}) {
+  const res = await fetch(SUPABASE_URL + '/functions/v1/admin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'x-admin-token': _adminToken },
+    body: JSON.stringify({ op, ...args })
+  });
+  const out = await res.json().catch(() => ({}));
+  if (res.status === 401 && op !== 'login') { adminLogout(); }
+  if (!res.ok) return { error: { message: out.error || ('HTTP ' + res.status), status: res.status } };
+  return out;
+}
 
 // Obecne ciekawostki z kodu
 const CODE_FACTS = [
@@ -312,10 +326,10 @@ function updateDots() {
 }
 
 function pinKey(n) {
-  if (_pin.length >= 4) return;
+  if (_pin.length >= PIN_LEN) return;
   _pin += n;
   updateDots();
-  if (_pin.length === 4) {
+  if (_pin.length === PIN_LEN) {
     setTimeout(() => checkPin(), 150);
   }
 }
@@ -330,19 +344,16 @@ function pinClear() {
   updateDots();
 }
 
-async function sha256(msg) {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(msg));
-  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
-}
-
 async function checkPin() {
-  const hash = await sha256(_pin);
-  if (hash === ADMIN_HASH) {
-    sessionStorage.setItem('kgp_admin', '1');
+  const out = await adminCall('login', { pin: _pin });
+  if (out.token) {
+    _adminToken = out.token;
+    sessionStorage.setItem('kgp_admin_token', out.token);
     showPanel();
   } else {
     document.querySelectorAll('.pin-dot').forEach(d => d.classList.add('error'));
     const err = document.getElementById('auth-error');
+    err.textContent = out.error && out.error.status === 429 ? 'Za dużo prób, spróbuj za kilkanaście minut' : 'Nieprawidłowy PIN';
     err.style.display = 'block';
     setTimeout(() => {
       err.style.display = 'none';
@@ -353,7 +364,7 @@ async function checkPin() {
 }
 
 function adminLogout() {
-  sessionStorage.removeItem('kgp_admin');
+  sessionStorage.removeItem('kgp_admin_token');
   location.reload();
 }
 
@@ -378,10 +389,10 @@ async function refreshAll() {
   showToast('🔄 Ładowanie danych...');
 
   const [p, u, w, ph] = await Promise.all([
-    sb.from('profiles').select('*').order('updated_at', { ascending: false }),
-    sb.from('user_data').select('*').order('updated_at', { ascending: false }),
-    sb.from('warnings').select('*').order('created_at', { ascending: false }),
-    sb.from('photos').select('*').order('created_at', { ascending: false }),
+    adminCall('select', { table: 'profiles', order: 'updated_at' }),
+    adminCall('select', { table: 'user_data', order: 'updated_at' }),
+    adminCall('select', { table: 'warnings', order: 'created_at' }),
+    adminCall('select', { table: 'photos', order: 'created_at' }),
   ]);
 
   _profiles = p.data || [];
@@ -527,7 +538,8 @@ function renderWarnings() {
 
 async function deleteWarning(id) {
   if (!confirm('Usunąć ostrzeżenie?')) return;
-  await sb.from('warnings').delete().eq('id', id);
+  const del = await adminCall('delete_warning', { id });
+  if (del.error) { showToast('Błąd: ' + del.error.message); return; }
   _warnings = _warnings.filter(w => w.id !== id);
   renderWarnings();
   showToast('Ostrzeżenie usunięte');
@@ -615,16 +627,16 @@ async function renderSystem() {
 
   // Test połączenia Supabase
   try {
-    const { count, error } = await sb.from('profiles').select('*', { count: 'exact', head: true });
-    checks.push({ ok: !error, label: 'Połączenie z Supabase', detail: error ? error.message : 'OK' });
+    const { count, error } = await adminCall('count', { table: 'profiles' });
+    checks.push({ ok: !error, label: 'Połączenie z Supabase', detail: error ? (error.message || error) : 'OK' });
   } catch (e) {
     checks.push({ ok: false, label: 'Połączenie z Supabase', detail: e.message });
   }
 
   // Test Storage
   try {
-    const { data, error } = await sb.storage.from('photos').list('', { limit: 1 });
-    checks.push({ ok: !error, label: 'Storage (bucket: photos)', detail: error ? error.message : 'Dostępny' });
+    const { data, error } = await adminCall('storage_list', { path: '', limit: 1 });
+    checks.push({ ok: !error, label: 'Storage (bucket: photos)', detail: error ? (error.message || error) : 'Dostępny' });
   } catch (e) {
     checks.push({ ok: false, label: 'Storage (bucket: photos)', detail: e.message });
   }
@@ -654,7 +666,7 @@ async function renderSystem() {
   // Tabele - zlicz rekordy
   const tables = ['profiles', 'user_data', 'photos', 'group_members', 'warnings'];
   const counts = await Promise.all(tables.map(t =>
-    sb.from(t).select('*', { count: 'exact', head: true }).then(r => ({ table: t, count: r.count ?? '?', error: r.error }))
+    adminCall('count', { table: t }).then(r => ({ table: t, count: r.count ?? '?', error: r.error }))
   ));
 
   document.getElementById('system-tables').innerHTML = counts.map(c => `
@@ -666,7 +678,7 @@ async function renderSystem() {
 
   // Storage info
   try {
-    const { data } = await sb.storage.from('photos').list('', { limit: 100 });
+    const { data } = await adminCall('storage_list', { path: '', limit: 100 });
     let fileCount = 0;
     if (data) {
       // Policz pliki rekurencyjnie (1 poziom folderów)
@@ -675,7 +687,7 @@ async function renderSystem() {
           fileCount++;
         } else {
           // To folder - policz pliki w środku
-          const { data: inner } = await sb.storage.from('photos').list(item.name, { limit: 500 });
+          const { data: inner } = await adminCall('storage_list', { path: item.name, limit: 500 });
           fileCount += inner?.length || 0;
         }
       }
@@ -690,7 +702,7 @@ async function renderSystem() {
 // ── Raw data browser ──
 async function loadTable() {
   const table = document.getElementById('table-select').value;
-  const { data, error } = await sb.from(table).select('*').order('created_at', { ascending: false }).limit(50);
+  const { data, error } = await adminCall('select', { table, order: 'created_at', limit: 50 });
 
   if (error) {
     document.getElementById('raw-table').innerHTML = `<div style="color:var(--red)">${error.message}</div>`;
@@ -1110,7 +1122,7 @@ function renderPeakOverridesInfo() {
 }
 
 // ── Init ──
-if (sessionStorage.getItem('kgp_admin')) showPanel();
+if (_adminToken) showPanel();
 setTimeout(initPeakSelect, 100);
 </script>
 </body>

@@ -116,11 +116,10 @@ CREATE TABLE app_config (
 );
 
 ALTER TABLE app_config ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Allow read on app_config" ON app_config FOR SELECT USING (true);
+-- Brak polityk: odczyt tylko przez service_role (Edge Functions). Patrz supabase/migrations/002_lock_app_config.sql
 CREATE TRIGGER app_config_updated_at BEFORE UPDATE ON app_config FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
--- Wstaw klucz Gemini (zamien na swoj klucz!)
--- INSERT INTO app_config (key, value) VALUES ('gemini_api_key', 'AIza...');
+-- Klucz Gemini NIE jest w bazie: sekret GEMINI_API_KEY w Edge Function "ai" (supabase secrets set).
 
 -- ============================================================
 -- 11. Tabela ai_usage (tracking zuzywania AI per user per month)

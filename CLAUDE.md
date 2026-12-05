@@ -16,7 +16,7 @@ Korona Gór Polski (KGP) - progresywna aplikacja webowa (PWA) pomagająca zdobyw
 ```
 index.html          - HTML + nawigacja (SPA shell)
 about.html          - strona informacyjna "O aplikacji"
-panel.html          - panel administracyjny (PIN: 2137)
+panel.html          - panel administracyjny (logowanie sprawdzane po stronie serwera)
 css/style.css       - wszystkie style (dark/light mode)
 js/data.js          - PEAKS[28], klucze API, stałe
 js/state.js         - state, save(), localStorage
@@ -53,11 +53,11 @@ DOCS.md             - dokumentacja projektowa analityczna (architektura, przeply
 - Przy każdej zmianie aktualizuj IDEAS.md — oznacz zrobione [x], dodaj nowe pomysły, aktualizuj datę na dole
 - Przy większych zmianach aktualizuj DOCS.md — nowe przepływy, decyzje, ograniczenia
 
-## Klucze API: publiczne vs sekretne
-- Publiczne z założenia (mogą być w `js/data.js`): Supabase anon key (chroni go RLS) i Mapy.com key (ograniczenie do domeny).
-- Sekret: klucz Gemini (rozliczeniowy, kto go ma, ten płaci). Nigdy w kodzie frontendu, w repo ani w tabeli czytanej przez przeglądarkę.
-- Wywołania Gemini mają iść przez Supabase Edge Function z kluczem w sekretach (zadanie otwarte, szczegóły w notatkach właściciela).
+## Klucze API
+- Publiczne z założenia (mogą być w `js/data.js`): Supabase anon key i klucz Mapy.com (ograniczony do domeny).
+- Sekrety (np. klucz Gemini, dane dostępowe admina) nigdy w kodzie, repo ani w tabelach czytanych przez przeglądarkę. Trzymaj je w sekretach Supabase (Edge Functions) poza repo.
 - Każdy nowy klucz: najpierw ustal, czy jest sekretem. W razie wątpliwości traktuj jak sekret.
+- Funkcje serwerowe: katalog `supabase/` (funkcje `ai` i `admin`, migracje SQL).
 
 ## Baza danych (Supabase)
 - `profiles` — użytkownicy z sync_code (np. "turbacz4821")
@@ -107,7 +107,7 @@ DOCS.md             - dokumentacja projektowa analityczna (architektura, przeply
 - Testuj na mobile (Chrome DevTools device mode) — to główna platforma
 - Sprawdzaj dark mode i light mode — obie muszą działać
 - Testuj offline: DevTools → Network → Offline
-- Panel admina: `panel.html`, PIN: 2137, easter egg: 5x tap na wersję w ustawieniach
+- Panel admina: `panel.html`, easter egg: 5x tap na wersję w ustawieniach (dane dostępowe poza repo)
 
 ## Filozofia tworzenia aplikacji
 - **Użyteczność ponad szybkość** — nie chodzi o szybkie napisanie kodu, tylko o to żeby aplikacja była przydatna w praktyce
@@ -129,7 +129,7 @@ DOCS.md             - dokumentacja projektowa analityczna (architektura, przeply
 ## Czego NIE robić
 - Nie dodawaj bundlera, nie konwertuj na React/Vue/Svelte
 - Nie dodawaj TypeScript
-- Nie twórz plików .env (klucze są publiczne z natury)
+- Nie wpisuj sekretów do repo (publiczne repo, historia git jest czytelna dla wszystkich)
 - Nie rób git push bez pytania
 - Nie dodawaj komentarzy/docstringów do kodu którego nie zmieniasz
 - Nie refaktoruj kodu który działa, chyba że user prosi
